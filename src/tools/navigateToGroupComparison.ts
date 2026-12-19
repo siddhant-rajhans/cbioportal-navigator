@@ -19,6 +19,10 @@ import { z } from 'zod';
 import { apiClient } from './shared/cbioportalClient.js';
 import { ComparisonSessionClient } from './groupComparison/comparisonSessionClient.js';
 import {
+    findIdenticalGroups,
+    identicalGroupsMessage,
+} from './groupComparison/identicalGroups.js';
+import {
     createGroup,
     type Sample,
     type SessionGroupData,
@@ -236,8 +240,9 @@ export interface GroupComparisonResult {
  *
  * @param input - Validated input parameters
  * @returns Object with comparison URL, group metadata, and studyview URLs
- * @throws Error if a group has no samples, session creation fails, or
- *   isUnselected leaves no remaining samples
+ * @throws Error if a group has no samples, two filter-based groups hold the
+ *   same samples, session creation fails, or isUnselected leaves no
+ *   remaining samples
  */
 export async function navigateToGroupComparison(
     input: NavigateToGroupComparisonInput
@@ -294,6 +299,12 @@ export async function navigateToGroupComparison(
                 `No samples found for group "${name}" — filter may be too restrictive`
             );
         }
+    }
+
+    // Validate no two filter-based groups resolve to the same samples (#73)
+    const identicalGroups = findIdenticalGroups(groupSamples);
+    if (identicalGroups) {
+        throw new Error(identicalGroupsMessage(...identicalGroups));
     }
 
     // Compute unselected group if requested:

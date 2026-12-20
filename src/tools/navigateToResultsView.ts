@@ -399,6 +399,41 @@ async function navigateToResultsView(
         studyIds.map((id) => studyResolver.getById(id))
     );
 
+    // Resolve gene symbols in plots selections to Entrez IDs (both paths below)
+    const [plotsHorzSelection, plotsVertSelection] = await Promise.all([
+        geneResolver.resolvePlotsGene(params.plotsHorzSelection),
+        geneResolver.resolvePlotsGene(params.plotsVertSelection),
+    ]);
+
+    // When genes use OQL (alterations !== false), cBioPortal names the per-gene
+    // comparison group after the full OQL string (e.g. "CDKN2A: HOMDEL"), not the
+    // bare symbol. Expand comparisonSelectedGroups to include both forms so the
+    // groups are correctly pre-selected regardless of naming.
+    let comparisonSelectedGroups = params.comparisonSelectedGroups;
+    if (comparisonSelectedGroups && comparisonSelectedGroups.length > 0) {
+        const symbolToOqlEntry = new Map<string, string>();
+        for (const entry of validGeneEntries) {
+            const parsed = oqlParser.parse(entry.toUpperCase()) ?? [];
+            for (const node of parsed) {
+                if ('gene' in node && node.alterations !== false) {
+                    symbolToOqlEntry.set(node.gene.toUpperCase(), entry);
+                }
+            }
+        }
+        const oqlForms = comparisonSelectedGroups
+            .map((g) => symbolToOqlEntry.get(g.toUpperCase()))
+            .filter(
+                (e): e is string =>
+                    e !== undefined && !comparisonSelectedGroups!.includes(e)
+            );
+        if (oqlForms.length > 0) {
+            comparisonSelectedGroups = [
+                ...comparisonSelectedGroups,
+                ...oqlForms,
+            ];
+        }
+    }
+
     // 2a. Filter path: fetch samples → create session → session_id URL
     if (params.studyViewFilter) {
         const filter = { ...params.studyViewFilter, studyIds };
@@ -422,6 +457,10 @@ async function navigateToResultsView(
             case_ids: caseIds,
             tab_index: 'tab_visualize',
             Action: 'Submit',
+            // The results page reads profileFilter from the session, not the URL
+            ...(params.profileFilter && {
+                profileFilter: params.profileFilter,
+            }),
             ...(params.zScoreThreshold !== undefined && {
                 Z_SCORE_THRESHOLD: String(params.zScoreThreshold),
             }),
@@ -434,6 +473,18 @@ async function navigateToResultsView(
             params.tab ? `/results/${params.tab}` : '/results',
             {
                 session_id: sessionId,
+                // Plots and comparison selections stay URL parameters with a session
+                ...(plotsHorzSelection && {
+                    plots_horz_selection: plotsHorzSelection,
+                }),
+                ...(plotsVertSelection && {
+                    plots_vert_selection: plotsVertSelection,
+                }),
+                ...(comparisonSelectedGroups && {
+                    comparison_selectedGroups: JSON.stringify(
+                        comparisonSelectedGroups
+                    ),
+                }),
                 ...(params.oncoprintClinicalTracks &&
                     params.oncoprintClinicalTracks.length > 0 && {
                         clinicallist: params.oncoprintClinicalTracks.join(','),
@@ -498,41 +549,6 @@ async function navigateToResultsView(
         caseSetId = `${studyIds[0]}_all`;
     } else {
         caseSetId = 'all';
-    }
-
-    // Resolve gene symbols in plots selections to Entrez IDs
-    const [plotsHorzSelection, plotsVertSelection] = await Promise.all([
-        geneResolver.resolvePlotsGene(params.plotsHorzSelection),
-        geneResolver.resolvePlotsGene(params.plotsVertSelection),
-    ]);
-
-    // When genes use OQL (alterations !== false), cBioPortal names the per-gene
-    // comparison group after the full OQL string (e.g. "CDKN2A: HOMDEL"), not the
-    // bare symbol. Expand comparisonSelectedGroups to include both forms so the
-    // groups are correctly pre-selected regardless of naming.
-    let comparisonSelectedGroups = params.comparisonSelectedGroups;
-    if (comparisonSelectedGroups && comparisonSelectedGroups.length > 0) {
-        const symbolToOqlEntry = new Map<string, string>();
-        for (const entry of validGeneEntries) {
-            const parsed = oqlParser.parse(entry.toUpperCase()) ?? [];
-            for (const node of parsed) {
-                if ('gene' in node && node.alterations !== false) {
-                    symbolToOqlEntry.set(node.gene.toUpperCase(), entry);
-                }
-            }
-        }
-        const oqlForms = comparisonSelectedGroups
-            .map((g) => symbolToOqlEntry.get(g.toUpperCase()))
-            .filter(
-                (e): e is string =>
-                    e !== undefined && !comparisonSelectedGroups!.includes(e)
-            );
-        if (oqlForms.length > 0) {
-            comparisonSelectedGroups = [
-                ...comparisonSelectedGroups,
-                ...oqlForms,
-            ];
-        }
     }
 
     // 3. Build URL (supports multiple studies)

@@ -38,6 +38,18 @@ import { getGroupComparisonPageDescription } from './shared/pageDescriptions.js'
 import { checkSurvivalData } from './shared/survivalData.js';
 
 /**
+ * Optional group color. The comparison page has no color control, so this is
+ * the only way to set one from a link (#72).
+ */
+const groupColorSchema = z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/, 'color must be a hex code such as "#dc3912"')
+    .optional()
+    .describe(
+        'Optional color for this group in the comparison plots, as a 6-digit hex code (e.g. "#dc3912"). Without it, cBioPortal assigns a color.'
+    );
+
+/**
  * Tool definition schema (without description, which is loaded at startup)
  */
 const inputSchema = {
@@ -60,6 +72,7 @@ const inputSchema = {
                         .describe(
                             'StudyViewFilter defining which samples belong to this group. studyIds are auto-injected.'
                         ),
+                    color: groupColorSchema,
                 }),
                 z.object({
                     name: z
@@ -71,6 +84,7 @@ const inputSchema = {
                         .describe(
                             'If true, this group contains all samples in the cohort NOT matched by any other group. Exactly one group may have isUnselected: true. Cannot be combined with studyViewFilter.'
                         ),
+                    color: groupColorSchema,
                 }),
             ])
         )
@@ -117,11 +131,13 @@ export function createNavigateToGroupComparisonTool() {
 export type FilterGroup = {
     name: string;
     studyViewFilter: Record<string, any>;
+    color?: string;
 };
 
 export type UnselectedGroup = {
     name: string;
     isUnselected: true;
+    color?: string;
 };
 
 export type GroupDefinition = FilterGroup | UnselectedGroup;
@@ -270,7 +286,7 @@ export async function navigateToGroupComparison(
 
     // Fetch samples for each filter-based group in parallel
     const groupSamples = await Promise.all(
-        selectedFilterGroups.map(async ({ name, studyViewFilter }) => {
+        selectedFilterGroups.map(async ({ name, studyViewFilter, color }) => {
             const { studyIds: groupStudyIds, ...restFilter } = studyViewFilter;
             const effectiveStudyIds =
                 (groupStudyIds as string[] | undefined) ?? studyIds;
@@ -283,7 +299,7 @@ export async function navigateToGroupComparison(
                 : { ...restFilter, studyIds: effectiveStudyIds };
             const samples: Sample[] =
                 await apiClient.fetchFilteredSamples(filter);
-            return { name, samples, effectiveStudyIds, restFilter };
+            return { name, samples, effectiveStudyIds, restFilter, color };
         })
     );
 
@@ -324,14 +340,15 @@ export async function navigateToGroupComparison(
 
     // Build session groups (filter-based first, then unselected)
     const sessionGroups: SessionGroupData[] = [
-        ...groupSamples.map(({ name, samples }) =>
+        ...groupSamples.map(({ name, samples, color }) =>
             createGroup(
                 name,
                 samples.map((s) => ({
                     studyId: s.studyId,
                     sampleId: s.sampleId,
                 })),
-                studyIds
+                studyIds,
+                color
             )
         ),
         ...(unselectedGroup
@@ -342,7 +359,8 @@ export async function navigateToGroupComparison(
                           studyId: s.studyId,
                           sampleId: s.sampleId,
                       })),
-                      studyIds
+                      studyIds,
+                      unselectedGroup.color
                   ),
               ]
             : []),

@@ -29,6 +29,8 @@ export interface SessionGroupData {
         samples: string[];
     }[];
     origin: string[];
+    /** Hex color for this group on the comparison page; cBioPortal picks one when absent */
+    color?: string;
 }
 
 /**
@@ -71,17 +73,20 @@ export function getStudiesAttr(
  * @param name - Group name (e.g., "Male", "Female", "T1", "T2")
  * @param sampleIdentifiers - Samples in this group
  * @param origin - Study IDs this comparison originates from
+ * @param color - Optional hex color (e.g. "#dc3912"); omitted from the group when not given
  * @returns SessionGroupData object
  */
 export function createGroup(
     name: string,
     sampleIdentifiers: SampleIdentifier[],
-    origin: string[]
+    origin: string[],
+    color?: string
 ): SessionGroupData {
     return {
         name,
         description: '',
         studies: getStudiesAttr(sampleIdentifiers),
         origin,
+        ...(color ? { color } : {}),
     };
 }

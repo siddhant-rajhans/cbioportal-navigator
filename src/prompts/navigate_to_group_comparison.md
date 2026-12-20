@@ -36,6 +36,7 @@ Array of study IDs from router response. Cross-study supported, but any clinical
 Array of groups (≥ 2). Two group types:
 - **Filter group:** `{ name, studyViewFilter }` — samples matching the filter. If `studyIds` is included in a group's `studyViewFilter`, only samples from those studies are included in that group; otherwise the top-level `studyIds` applies.
 - **Unselected group:** `{ name, isUnselected: true }` — samples in the cohort NOT matched by any other group (complement). At most one group may be unselected.
+- **Group colors:** either type takes an optional `color`, a 6-digit hex code (e.g. `"color": "#dc3912"`); without it, cBioPortal assigns colors. Use it when the user asks for specific colors. The comparison page has no color control; otherwise users pick colors themselves in Study View's Groups menu, for groups they compare from there.
 
 Use for clinical attribute splits (one group per value/range, including merged values like T1+T2 vs T3+T4, or an "NA"/missing-data group), cohort-relative splits of continuous values (gene expression/protein/methylation/clinical NUMBER attributes — use `bins` from `get_studyviewfilter_options`), gene-based splits, wildtype/unaltered comparisons, or multi-cohort comparisons. Can be combined with `studyViewFilter` for global pre-filtering.
 

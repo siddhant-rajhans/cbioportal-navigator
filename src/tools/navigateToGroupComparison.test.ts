@@ -43,3 +43,24 @@ test('rejects two groups that resolve to the same samples (issue #73)', async (t
     assert.equal(fetchSamples.mock.callCount(), 2);
     assert.equal(createSession.mock.callCount(), 0);
 });
+
+test('rejects a group with an empty filter before fetching samples', async (t) => {
+    const fetchSamples = t.mock.method(
+        apiClient,
+        'fetchFilteredSamples',
+        async () => []
+    );
+
+    // The 2026-12-20 case on #74: RHOA-high and RHOA-low, both `{}`
+    await assert.rejects(
+        navigateToGroupComparison({
+            studyIds: ['brca_tcga_pan_can_atlas_2018'],
+            groups: [
+                { name: 'RHOA-high', studyViewFilter: {} },
+                { name: 'RHOA-low', studyViewFilter: {} },
+            ],
+        }),
+        /Group "RHOA-high" has an empty studyViewFilter/
+    );
+    assert.equal(fetchSamples.mock.callCount(), 0);
+});

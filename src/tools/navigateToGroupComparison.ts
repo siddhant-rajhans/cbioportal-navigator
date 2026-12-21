@@ -23,6 +23,10 @@ import {
     identicalGroupsMessage,
 } from './groupComparison/identicalGroups.js';
 import {
+    emptyFilterMessage,
+    isEmptyStudyViewFilter,
+} from './groupComparison/emptyFilterGroups.js';
+import {
     createGroup,
     type Sample,
     type SessionGroupData,
@@ -240,9 +244,9 @@ export interface GroupComparisonResult {
  *
  * @param input - Validated input parameters
  * @returns Object with comparison URL, group metadata, and studyview URLs
- * @throws Error if a group has no samples, two filter-based groups hold the
- *   same samples, session creation fails, or isUnselected leaves no
- *   remaining samples
+ * @throws Error if a filter-based group has an empty filter or no samples,
+ *   two filter-based groups hold the same samples, session creation fails,
+ *   or isUnselected leaves no remaining samples
  */
 export async function navigateToGroupComparison(
     input: NavigateToGroupComparisonInput
@@ -272,6 +276,14 @@ export async function navigateToGroupComparison(
     const selectedFilterGroups = filterGroups.filter(
         (g): g is FilterGroup => !('isUnselected' in g)
     );
+
+    // Validate no filter-based group selects every sample (empty filter)
+    const emptyGroup = selectedFilterGroups.find((g) =>
+        isEmptyStudyViewFilter(g.studyViewFilter)
+    );
+    if (emptyGroup) {
+        throw new Error(emptyFilterMessage(emptyGroup.name));
+    }
 
     // Fetch samples for each filter-based group in parallel
     const groupSamples = await Promise.all(
